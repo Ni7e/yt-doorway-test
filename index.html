@@ -31,7 +31,7 @@
 
 <script>
   const ERR = {2:"invalid parameter",5:"html5 error",100:"not found",101:"owner blocked embed",150:"embed refused"};
-  const STATES = {-1:"unstarted",0:"ended",1:"playing",2:"paused",3:"buffering",5:"cued"};
+  const STATES = {"-1":"unstarted",0:"ended",1:"playing",2:"paused",3:"buffering",5:"cued"};
   function log(id, msg) {
     const el = document.getElementById(id);
     el.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + el.textContent;
