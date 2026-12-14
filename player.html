@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube player doorway</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #ytp { width: 100%; height: 100%; }
+  .msg { color: #eee; font: 14px -apple-system, system-ui, sans-serif; padding: 16px; }
+</style>
+</head>
+<body>
+<div id="ytp"></div>
+<script>
+"use strict";
+// Generic YouTube IFrame player bridge for ChordifyNite (Chordify-style
+// doorway): the player runs on this public Pages origin, and a parent app
+// drives it over postMessage. Some videos YouTube refuses on private
+// origins (error 150) play fine from here.
+//
+// Query params:
+//   v      — the 11-char video id
+//   origin — the ONLY origin we accept messages from and post to
+//
+// parent -> doorway: {type:"play"} {type:"pause"} {type:"seek", t}
+//                    {type:"getTime"}
+// doorway -> parent: {type:"ready"} {type:"time", t} {type:"state", s}
+//                    {type:"error", code}
+//
+// No dependencies, no storage, no network calls beyond the YT iframe API.
+
+const qs = new URLSearchParams(location.search);
+const VID = qs.get("v") || "";
+const validVid = /^[A-Za-z0-9_-]{11}$/.test(VID);
+
+let allowedOrigin = null;
+try {
+  const u = new URL(qs.get("origin") || "");
+  if (u.protocol === "https:" || u.protocol === "http:") allowedOrigin = u.origin;
+} catch { }
+
+// one post target only: the origin param, and only while framed
+function post(msg) {
+  if (allowedOrigin && window.parent !== window) {
+    window.parent.postMessage(msg, allowedOrigin);
+  }
+}
+
+let player = null;
+
+window.onYouTubeIframeAPIReady = function () {
+  if (!validVid) return;
+  player = new YT.Player("ytp", {
+    videoId: VID,
+    playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => post({ type: "ready" }),
+      onStateChange: (e) => {
+        post({ type: "state", s: e.data });
+        // the position at the moment of a state change (pause, seek-end):
+        // the parent should not have to guess where playback stopped
+        if (player?.getCurrentTime) post({ type: "time", t: player.getCurrentTime() });
+      },
+      onError: (e) => post({ type: "error", code: e.data }),
+    },
+  });
+  // coarse clock for the parent: one update per 250 ms while playing
+  setInterval(() => {
+    if (player?.getPlayerState?.() === 1 && player.getCurrentTime) {
+      post({ type: "time", t: player.getCurrentTime() });
+    }
+  }, 250);
+};
+
+window.addEventListener("message", (ev) => {
+  if (!allowedOrigin || ev.origin !== allowedOrigin) return;   // strangers stay outside
+  const d = ev.data;
+  if (!d || typeof d !== "object") return;
+  switch (d.type) {
+    case "play":
+      player?.playVideo?.();
+      break;
+    case "pause":
+      player?.pauseVideo?.();
+      break;
+    case "seek":
+      if (typeof d.t === "number" && isFinite(d.t)) {
+        player?.seekTo?.(d.t, true);
+        if (player?.getCurrentTime) post({ type: "time", t: player.getCurrentTime() });
+      }
+      break;
+    case "getTime":
+      if (player?.getCurrentTime) post({ type: "time", t: player.getCurrentTime() });
+      break;
+  }
+});
+
+if (!validVid) {
+  document.getElementById("ytp").outerHTML =
+    '<p class="msg">Doorway player: add ?v=&lt;video id&gt;&amp;origin=&lt;your origin&gt; to this link.</p>';
+}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
