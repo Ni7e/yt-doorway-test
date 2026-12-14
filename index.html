@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube embed doorway test</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  h1 { font-size: 18px; }
+  .case { margin: 24px 0; }
+  .case h2 { font-size: 15px; margin: 8px 0; }
+  .status { font-family: ui-monospace, monospace; font-size: 13px; padding: 8px; background: #1e1e1e; border-radius: 6px; white-space: pre-wrap; min-height: 40px; }
+  .player { width: 100%; max-width: 640px; aspect-ratio: 16/9; background: #000; }
+</style>
+</head>
+<body>
+<h1>YouTube embed doorway test</h1>
+<p>This page is served from a fresh public domain. It asks: does a video that YouTube refuses on a private origin play from here?</p>
+
+<div class="case">
+  <h2>Case 1 — the refused song (DkGlcuWDNv8, errors 150 on a home origin)</h2>
+  <div id="p1" class="player"></div>
+  <div id="s1" class="status">waiting…</div>
+</div>
+
+<div class="case">
+  <h2>Case 2 — control, known embeddable (jNQXAC9IVRw)</h2>
+  <div id="p2" class="player"></div>
+  <div id="s2" class="status">waiting…</div>
+</div>
+
+<script>
+  const ERR = {2:"invalid parameter",5:"html5 error",100:"not found",101:"owner blocked embed",150:"embed refused"};
+  const STATES = {-1:"unstarted",0:"ended",1:"playing",2:"paused",3:"buffering",5:"cued"};
+  function log(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = new Date().toLocaleTimeString() + "  " + msg + "\n" + el.textContent;
+  }
+  let apiReady = false;
+  const queue = [];
+  function makePlayer(id, domId, statusId) {
+    new YT.Player(domId, {
+      videoId: id,
+      playerVars: { origin: location.origin },
+      events: {
+        onReady: e => { log(statusId, "onReady state=" + (STATES[e.target.getPlayerState()] || e.target.getPlayerState())); e.target.playVideo(); },
+        onStateChange: e => log(statusId, "state=" + (STATES[e.data] || e.data)),
+        onError: e => log(statusId, "onError " + e.data + " (" + (ERR[e.data] || "?") + ")")
+      }
+    });
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    queue.splice(0).forEach(fn => fn());
+  };
+  function whenReady(fn) { apiReady ? fn() : queue.push(fn); }
+  whenReady(() => makePlayer("DkGlcuWDNv8", "p1", "s1"));
+  whenReady(() => makePlayer("jNQXAC9IVRw", "p2", "s2"));
+  log("s1", "page origin: " + location.origin);
+  log("s2", "page origin: " + location.origin);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
